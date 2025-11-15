@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: nextstep-backend
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/nextstep_db
+    username: ${DB_USERNAME:atharvshinde}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 5MB
+      max-request-size: 5MB
+
+server:
+  port: 8080
+  error:
+    include-message: always
+
+# Custom Application Properties
+app:
+  jwt:
+    secret: ${JWT_SECRET:348198f46282ff2c49cf9439f6079797f9c616e321fb2a20ec70b625faed02bf}
+    expiration: 86400000 # 24 hours in milliseconds
+
+  github:
+    api-url: https://api.github.com
+
+  apify:
+    api-url: https://api.apify.com/v2
+    token: ${APIFY_TOKEN:apify_api_zrpsBEduaefIKYzeUzEnqkTYTnaC7T0flx75}
+
+  gemini:
+    api-url: https://generativelanguage.googleapis.com/v1beta
+    api-key: ${GEMINI_API_KEY:AIzaSyDdQd0M8_ypS0OpJ7pFq1--5FNhaa4Ng-w}
+    model: gemini-2.0-flash
+
+  upload:
+    dir: ${UPLOAD_DIR:./uploads}
+
+# CORS Configuration
+cors:
+  allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
+  allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+  allowed-headers: "*"
+  allow-credentials: true
