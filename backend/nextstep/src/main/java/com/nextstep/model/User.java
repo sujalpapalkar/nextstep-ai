@@ -36,10 +36,24 @@ public class User implements UserDetails {
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Analysis> analyses = new ArrayList<>();
 
+    @Column(name = "experience")
+    private String experience;
+
+    @Column(name = "designation")
+    private String designation;
+
+    @Column(name = "tokens_remaining")
+    private Integer tokensRemaining = 100;
+
+    @Column(name = "tokens_reset_date")
+    private LocalDateTime tokensResetDate;
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        tokensRemaining = 100;
+        tokensResetDate = LocalDateTime.now().plusMonths(1);
     }
 
     @PreUpdate
@@ -81,4 +95,9 @@ public class User implements UserDetails {
     public boolean isEnabled() {
         return true;
     }
+
+    // Add getter and setter
+    @Column(name = "current_company")
+    private String currentCompany;
+
 }

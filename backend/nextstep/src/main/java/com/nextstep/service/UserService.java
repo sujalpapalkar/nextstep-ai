@@ -13,6 +13,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
+
 @Service
 @RequiredArgsConstructor
 public class UserService {
@@ -21,6 +23,13 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final AuthenticationManager authenticationManager;
+
+    /**
+     * Check if email exists
+     */
+    public boolean emailExists(String email) {
+        return userRepository.existsByEmail(email);
+    }
 
     @Transactional
     public AuthResponse signup(SignupRequest request) {
@@ -42,6 +51,9 @@ public class UserService {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .userId(user.getId())
+                .experience(user.getExperience())
+                .designation(user.getDesignation())
+                .currentCompany(user.getCurrentCompany())
                 .build();
     }
 
@@ -63,7 +75,46 @@ public class UserService {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .userId(user.getId())
+                .experience(user.getExperience())
+                .designation(user.getDesignation())
+                .currentCompany(user.getCurrentCompany())
                 .build();
+    }
+
+    @Transactional
+    public void updateUserProfile(User user, Map<String, String> updates) {
+        if (updates.containsKey("fullName")) {
+            user.setFullName(updates.get("fullName"));
+        }
+        if (updates.containsKey("experience")) {
+            user.setExperience(updates.get("experience"));
+        }
+        if (updates.containsKey("designation")) {
+            user.setDesignation(updates.get("designation"));
+        }
+        if (updates.containsKey("currentCompany")) {
+            user.setCurrentCompany(updates.get("currentCompany"));
+        }
+        userRepository.save(user);
+    }
+
+    @Transactional
+    public void deleteUserAccount(String email) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        userRepository.delete(user);
+    }
+
+    /**
+     * Reset password
+     */
+    @Transactional
+    public void resetPassword(String email, String newPassword) {
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
     }
 
     public User getCurrentUser(String email) {

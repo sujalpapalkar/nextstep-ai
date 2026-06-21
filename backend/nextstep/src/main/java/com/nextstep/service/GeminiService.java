@@ -4,12 +4,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nextstep.dto.GeminiAnalysisResult;
 import com.nextstep.dto.MicroCategoryDTO;
+import com.nextstep.model.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.util.retry.Retry;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,18 +35,18 @@ public class GeminiService {
     @Value("${app.gemini.model}")
     private String model;
 
-    public GeminiAnalysisResult analyzeGithubProfile(Map<String, Object> githubData) {
-        String prompt = buildGithubAnalysisPrompt(githubData);
+    public GeminiAnalysisResult analyzeGithubProfile(Map<String, Object> githubData, User user) {
+        String prompt = buildGithubAnalysisPrompt(githubData, user);
         return callGeminiAPI(prompt);
     }
 
-    public GeminiAnalysisResult analyzeLinkedInProfile(Map<String, Object> linkedinData) {
-        String prompt = buildLinkedInAnalysisPrompt(linkedinData);
+    public GeminiAnalysisResult analyzeLinkedInProfile(Map<String, Object> linkedinData, User user) {
+        String prompt = buildLinkedInAnalysisPrompt(linkedinData, user);
         return callGeminiAPI(prompt);
     }
 
-    public GeminiAnalysisResult analyzeResume(String resumeText) {
-        String prompt = buildResumeAnalysisPrompt(resumeText);
+    public GeminiAnalysisResult analyzeResume(String resumeText, User user) {
+        String prompt = buildResumeAnalysisPrompt(resumeText, user);
         return callGeminiAPI(prompt);
     }
 
@@ -58,7 +62,8 @@ public class GeminiService {
         }
     }
 
-    private String buildGithubAnalysisPrompt(Map<String, Object> data) {
+    private String buildGithubAnalysisPrompt(Map<String, Object> data, User user) {
+        String userContext = buildUserContext(user);
         return String.format("""
             Analyze this GitHub profile data and provide a structured JSON response with the following format:
             {
@@ -85,6 +90,7 @@ public class GeminiService {
             
             Provide honest, constructive feedback focusing on professional development.
             """,
+                userContext,
                 data.get("public_repos"),
                 data.get("followers"),
                 data.get("following"),
@@ -95,7 +101,8 @@ public class GeminiService {
         );
     }
 
-    private String buildLinkedInAnalysisPrompt(Map<String, Object> data) {
+    private String buildLinkedInAnalysisPrompt(Map<String, Object> data, User user) {
+        String userContext = buildUserContext(user);
         return String.format("""
             Analyze this LinkedIn profile data and provide a structured JSON response with the following format:
             {
@@ -120,7 +127,8 @@ public class GeminiService {
         );
     }
 
-    private String buildResumeAnalysisPrompt(String resumeText) {
+    private String buildResumeAnalysisPrompt(String resumeText, User user) {
+        String userContext = buildUserContext(user);
         return String.format("""
             Analyze this resume and provide a structured JSON response with the following format:
             {
@@ -157,6 +165,29 @@ public class GeminiService {
                 context, userMessage);
     }
 
+    private String buildUserContext(User user) {
+        StringBuilder context = new StringBuilder("USER PROFILE CONTEXT:\n");
+
+        if (user.getExperience() != null && !user.getExperience().isEmpty()) {
+            context.append("- Experience Level: ").append(user.getExperience()).append("\n");
+        }
+
+        if (user.getDesignation() != null && !user.getDesignation().isEmpty()) {
+            context.append("- Current Role: ").append(user.getDesignation()).append("\n");
+        }
+
+        if (user.getCurrentCompany() != null && !user.getCurrentCompany().isEmpty()) {
+            context.append("- Current Company: ").append(user.getCurrentCompany()).append("\n");
+        }
+
+        if (context.length() > "USER PROFILE CONTEXT:\n".length()) {
+            context.append("\nUse this context to provide more personalized and relevant analysis.\n");
+            return context.toString();
+        }
+
+        return "";
+    }
+
     private GeminiAnalysisResult callGeminiAPI(String prompt) {
         try {
             WebClient webClient = webClientBuilder
@@ -176,9 +207,19 @@ public class GeminiService {
                     .bodyValue(requestBody)
                     .retrieve()
                     .bodyToMono(String.class)
+                    .retryWhen(Retry.backoff(3, Duration.ofSeconds(2))
+                            .filter(throwable -> throwable instanceof WebClientResponseException.TooManyRequests)
+                            .doBeforeRetry(retrySignal ->
+                                    log.warn("Retrying Gemini API call, attempt: {}", retrySignal.totalRetries() + 1)
+                            )
+                    )
+                    .timeout(Duration.ofSeconds(30))
                     .block();
 
             return parseGeminiResponse(response);
+        } catch (WebClientResponseException.TooManyRequests e) {
+            log.error("Rate limit exceeded for Gemini API", e);
+            throw new RuntimeException("AI service is currently rate limited. Please try again in a few moments.");
         } catch (Exception e) {
             log.error("Error calling Gemini API", e);
             return createDefaultAnalysisResult();

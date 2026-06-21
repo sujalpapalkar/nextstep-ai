@@ -39,6 +39,7 @@ export default function ProfileSubmission({ onAnalysisComplete }: ProfileSubmiss
       }
 
       onAnalysisComplete(analyses);
+      window.dispatchEvent(new Event('refreshTokens'));
       setGithubUrl('');
       setLinkedinUrl('');
       setResumeFile(null);

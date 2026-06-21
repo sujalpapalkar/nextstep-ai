@@ -1,5 +1,7 @@
 package com.nextstep.service;
 
+import com.nextstep.repository.UserRepository;
+import com.nextstep.service.TokenService;
 import com.nextstep.dto.AnalysisResponse;
 import com.nextstep.dto.GeminiAnalysisResult;
 import com.nextstep.dto.MicroCategoryDTO;
@@ -26,15 +28,18 @@ public class AnalysisService {
     private final LinkedInService linkedInService;
     private final ResumeService resumeService;
     private final GeminiService geminiService;
+    private final TokenService tokenService;
+    private final UserRepository userRepository;
 
     @Transactional
     public AnalysisResponse analyzeGitHub(String githubUrl, User user) {
+        tokenService.consumeTokens(user, 1);
         try {
             // Fetch GitHub data
             Map<String, Object> githubData = gitHubService.fetchGitHubProfile(githubUrl);
 
             // Analyze with Gemini
-            GeminiAnalysisResult result = geminiService.analyzeGithubProfile(githubData);
+            GeminiAnalysisResult result = geminiService.analyzeGithubProfile(githubData, user);
 
             // Save to database
             Analysis analysis = saveAnalysis(user, AnalysisType.GITHUB, result);
@@ -42,18 +47,23 @@ public class AnalysisService {
             return convertToResponse(analysis);
         } catch (Exception e) {
             log.error("Error analyzing GitHub profile", e);
+            user.setTokensRemaining(user.getTokensRemaining() + 1);
+            userRepository.save(user);
             throw new RuntimeException("Failed to analyze GitHub profile: " + e.getMessage());
         }
     }
 
+
+
     @Transactional
     public AnalysisResponse analyzeLinkedIn(String linkedinUrl, User user) {
+        tokenService.consumeTokens(user, 1);
         try {
             // Fetch LinkedIn data
             Map<String, Object> linkedinData = linkedInService.fetchLinkedInProfile(linkedinUrl);
 
             // Analyze with Gemini
-            GeminiAnalysisResult result = geminiService.analyzeLinkedInProfile(linkedinData);
+            GeminiAnalysisResult result = geminiService.analyzeLinkedInProfile(linkedinData, user);
 
             // Save to database
             Analysis analysis = saveAnalysis(user, AnalysisType.LINKEDIN, result);
@@ -61,27 +71,32 @@ public class AnalysisService {
             return convertToResponse(analysis);
         } catch (Exception e) {
             log.error("Error analyzing LinkedIn profile", e);
+            user.setTokensRemaining(user.getTokensRemaining() + 1);
+            userRepository.save(user);
             throw new RuntimeException("Failed to analyze LinkedIn profile: " + e.getMessage());
         }
     }
 
     @Transactional
     public AnalysisResponse analyzeResume(MultipartFile file, User user) {
-        try {
-            // Save file
-            String filename = resumeService.saveResumeFile(file, user.getId());
+        // Consume token first
+        tokenService.consumeTokens(user, 1);
 
-            // Extract text
-            String resumeText = resumeService.extractTextFromResume(filename);
+        try {
+            // Extract text directly from file (no disk storage)
+            String resumeText = resumeService.extractTextFromFile(file);
 
             // Analyze with Gemini
-            GeminiAnalysisResult result = geminiService.analyzeResume(resumeText);
+            GeminiAnalysisResult result = geminiService.analyzeResume(resumeText, user);
 
-            // Save to database
+            // Save analysis to database
             Analysis analysis = saveAnalysis(user, AnalysisType.RESUME, result);
 
             return convertToResponse(analysis);
         } catch (Exception e) {
+            // Refund token on failure
+            user.setTokensRemaining(user.getTokensRemaining() + 1);
+            userRepository.save(user);
             log.error("Error analyzing resume", e);
             throw new RuntimeException("Failed to analyze resume: " + e.getMessage());
         }

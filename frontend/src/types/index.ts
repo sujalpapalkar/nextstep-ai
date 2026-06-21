@@ -57,3 +57,33 @@ export interface ChatRequest {
   message: string;
   messageType?: string;
 }
+
+// JD Matcher Types
+export interface JDMatchCategory {
+  id: number;
+  categoryName: string;
+  categoryScore: number;
+  categoryDescription: string;
+}
+
+export interface JDMatchResponse {
+  id: number;
+  jobTitle?: string;
+  companyName?: string;
+  overallMatchScore: number;
+  matchAnalysis: string;
+  missingSkills?: string;
+  missingKeywords?: string;
+  suggestions: string;
+  createdAt: string;
+  matchCategories: JDMatchCategory[];
+}
+
+export interface User {
+  userId: number;
+  email: string;
+  fullName: string;
+  experience?: string;
+  designation?: string;
+  currentCompany?: string;
+}

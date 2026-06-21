@@ -12,4 +12,7 @@ public class AuthResponse {
     private String email;
     private String fullName;
     private Long userId;
+    private String experience;
+    private String designation;
+    private String currentCompany;
 }
